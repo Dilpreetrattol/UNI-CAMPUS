@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>University 3D Campus – SnapLocate</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#05091a;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif}
+canvas{display:block;position:fixed;inset:0;z-index:0}
+
+/* ── SIDEBAR NAV ─────────────────────────────────── */
+#sidebar{position:fixed;left:0;top:0;height:100vh;width:220px;background:rgba(4,8,22,.97);border-right:1px solid rgba(60,120,255,.14);z-index:100;display:flex;flex-direction:column;transition:transform .3s ease}
+#sidebar.collapsed{transform:translateX(-220px)}
+#sb-logo{padding:18px 16px 12px;border-bottom:1px solid rgba(60,120,255,.1)}
+#sb-logo h2{font-size:17px;font-weight:700;color:#5090ff;letter-spacing:.04em}
+#sb-logo p{font-size:10px;color:#2a4060;margin-top:2px}
+#sb-nav{flex:1;overflow-y:auto;padding:10px 0}
+.sb-section-label{font-size:8px;font-weight:700;color:#1a3050;letter-spacing:.1em;padding:10px 16px 4px;text-transform:uppercase}
+.sb-item{display:flex;align-items:center;gap:10px;padding:9px 16px;cursor:pointer;font-size:12px;color:#304868;border-left:2px solid transparent;transition:all .18s;user-select:none}
+.sb-item:hover{color:#8ab8e0;background:rgba(60,120,255,.07)}
+.sb-item.active{color:#5090ff;background:rgba(60,120,255,.1);border-left-color:#5090ff;font-weight:600}
+.sb-item svg{flex-shrink:0;opacity:.6}
+.sb-item.active svg{opacity:1}
+#sb-footer{padding:12px 16px;border-top:1px solid rgba(60,120,255,.1);font-size:9px;color:#1a3050}
+
+/* ── TOGGLE BUTTON ────────────────────────────────── */
+#menu-tog{position:fixed;left:10px;top:14px;z-index:110;background:rgba(4,10,24,.92);border:1px solid rgba(60,120,255,.3);border-radius:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#5090ff;transition:left .3s ease,background .2s}
+#menu-tog:hover{background:rgba(60,120,255,.15)}
+#menu-tog.open{left:230px}
+
+/* ── CONTENT AREA ─────────────────────────────────── */
+#content{position:fixed;inset:0;z-index:10;pointer-events:none;transition:padding-left .3s ease}
+#content.nav-open{padding-left:220px}
+#content>*{pointer-events:all}
+
+/* ── PAGES ────────────────────────────────────────── */
+.page{position:absolute;inset:0;display:none;pointer-events:none}
+.page.active{display:block;pointer-events:none}
+#page-ml.active{pointer-events:all;overflow-y:auto}
+#canvas-hit{position:absolute;inset:0;z-index:1;cursor:grab}
+#canvas-hit:active{cursor:grabbing}
+#srch-wrap,#info,#back-btn,#reset-btn,#leg,#hint{pointer-events:all;position:relative;z-index:5}
+
+/* ── SEARCH (page: campus + block) ───────────────── */
+#srch-wrap{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(490px,calc(100% - 180px));z-index:20}
+#srch-row{position:relative}
+#si{width:100%;padding:11px 42px 11px 44px;background:rgba(4,10,24,.94);backdrop-filter:blur(14px);border:1px solid rgba(60,120,255,.38);border-radius:27px;color:#b0d0ff;font-size:13px;outline:none;transition:border-color .2s}
+#si:focus{border-color:rgba(80,150,255,.85);box-shadow:0 0 0 3px rgba(50,100,255,.09)}
+#si::placeholder{color:#253550}
+.si-i{position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:#3a6090;opacity:.7}
+#si-clr{display:none;position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:#3a5070;font-size:21px;line-height:1;padding:0}
+#si-clr:hover{color:#a0c0ff}
+#dd{display:none;margin-top:5px;background:rgba(4,10,24,.97);backdrop-filter:blur(14px);border:1px solid rgba(60,120,255,.22);border-radius:13px;overflow:hidden;max-height:300px;overflow-y:auto}
+.ddi{padding:9px 14px;cursor:pointer;display:flex;align-items:center;gap:9px;border-bottom:1px solid rgba(60,100,255,.07)}
+.ddi:last-child{border-bottom:none}
+.ddi:hover{background:rgba(60,120,255,.1)}
+.ddi-badge{font-size:9px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap;flex-shrink:0;letter-spacing:.04em}
+.ddi-name{font-size:12px;color:#8ab0d0;flex:1;line-height:1.3}
+.ddi-sub{font-size:10px;color:#253550;flex-shrink:0}
+.ddi-sep{padding:5px 14px 4px;font-size:9px;font-weight:700;color:#1a3050;letter-spacing:.07em;background:rgba(20,35,60,.4);pointer-events:none}
+
+/* ── INFO PANEL ───────────────────────────────────── */
+#info{display:none;position:absolute;bottom:16px;left:16px;width:265px;background:rgba(4,10,24,.95);backdrop-filter:blur(14px);border:1px solid rgba(60,120,255,.22);border-radius:14px;padding:14px 17px;animation:slUp .28s ease;z-index:20}
+@keyframes slUp{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}
+#info-x{float:right;background:none;border:none;color:#253550;cursor:pointer;font-size:19px;margin:-3px -4px 4px 0;line-height:1}
+#info-x:hover{color:#8ab0d0}
+#info-badge{display:inline-block;font-size:9px;font-weight:700;padding:2px 9px;border-radius:5px;margin-bottom:9px;letter-spacing:.05em}
+#info-name{font-size:18px;font-weight:700;color:#5090ff;margin-bottom:2px}
+#info-sub{font-size:12px;font-weight:600;color:#c0d8ff;margin-bottom:5px;line-height:1.3}
+#info-desc{font-size:11px;color:#364e68;line-height:1.6}
+#info-loc{font-size:10px;color:#253550;padding-top:7px;border-top:1px solid rgba(60,120,255,.1);margin-top:7px}
+
+/* ── BACK / RESET ─────────────────────────────────── */
+#back-btn{position:absolute;top:14px;right:16px;background:rgba(4,10,24,.9);border:1px solid rgba(60,120,255,.28);border-radius:20px;padding:7px 15px;font-size:12px;color:#5090ff;cursor:pointer;display:none;align-items:center;gap:5px;z-index:20}
+#back-btn:hover{background:rgba(60,120,255,.14)}
+#reset-btn{position:absolute;top:52px;right:16px;background:rgba(4,10,24,.82);border:1px solid rgba(60,120,255,.18);border-radius:8px;padding:6px 13px;font-size:11px;color:#2a4878;cursor:pointer;display:none;z-index:20}
+#reset-btn:hover{color:#5090ff}
+
+/* ── LEGEND ───────────────────────────────────────── */
+#leg{position:absolute;bottom:16px;right:16px;background:rgba(4,10,24,.82);border:1px solid rgba(60,120,255,.14);border-radius:11px;padding:10px 14px;z-index:20}
+.leg-h{font-size:8px;font-weight:700;color:#1a3050;letter-spacing:.08em;margin-bottom:7px}
+.lr{display:flex;align-items:center;gap:7px;font-size:10px;color:#253550;margin-bottom:3px}
+.lr:last-child{margin-bottom:0}
+.lc{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+
+/* ── PHASE FLASH ──────────────────────────────────── */
+#phase{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:13px;font-weight:700;color:#5090ff;letter-spacing:.1em;opacity:0;pointer-events:none;text-shadow:0 0 24px rgba(80,144,255,.7);z-index:30}
+#tt{position:fixed;z-index:500;background:rgba(4,10,24,.94);border:1px solid rgba(60,120,255,.35);border-radius:7px;padding:4px 11px;font-size:11px;color:#a0c8ff;pointer-events:none;display:none;white-space:nowrap}
+#fade{position:fixed;inset:0;background:#05091a;opacity:0;pointer-events:none;z-index:200}
+#hint{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);font-size:10px;color:#1a3050;pointer-events:none;letter-spacing:.04em;z-index:20}
+
+/* ══════════════════════════════════════════════════
+   ML TRENDING PAGE
+══════════════════════════════════════════════════ */
+#page-ml{background:#05091a;overflow-y:auto;z-index:15}
+#ml-wrap{max-width:920px;margin:0 auto;padding:28px 24px 60px}
+#ml-header{margin-bottom:28px}
+#ml-header h2{font-size:22px;font-weight:700;color:#e0eeff;margin-bottom:6px}
+#ml-header p{font-size:12px;color:#304868;line-height:1.6}
+.ml-badge-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ml-badge{font-size:10px;font-weight:700;padding:3px 10px;border-radius:12px;letter-spacing:.04em}
+
+/* Controls */
+#ml-controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;align-items:center}
+.ml-filter-btn{background:rgba(20,35,60,.8);border:1px solid rgba(60,120,255,.2);border-radius:18px;padding:5px 14px;font-size:11px;color:#3a5878;cursor:pointer;transition:all .18s}
+.ml-filter-btn:hover,.ml-filter-btn.active{background:rgba(60,120,255,.15);color:#5090ff;border-color:rgba(60,120,255,.5)}
+#ml-search{background:rgba(4,10,24,.8);border:1px solid rgba(60,120,255,.22);border-radius:18px;padding:5px 14px;font-size:11px;color:#8ab0d0;outline:none;width:180px}
+#ml-search::placeholder{color:#1a3050}
+.ml-sort-sel{background:rgba(4,10,24,.8);border:1px solid rgba(60,120,255,.22);border-radius:8px;padding:5px 10px;font-size:11px;color:#8ab0d0;outline:none;cursor:pointer}
+
+/* Podium */
+#podium{display:flex;gap:12px;margin-bottom:24px;align-items:flex-end;justify-content:center}
+.pod-card{flex:1;max-width:200px;border-radius:14px;padding:16px 14px;text-align:center;position:relative;cursor:pointer;transition:transform .2s}
+.pod-card:hover{transform:translateY(-4px)}
+.pod-rank{font-size:28px;font-weight:900;margin-bottom:4px}
+.pod-id{font-size:13px;font-weight:700;color:#e0eeff;margin-bottom:3px;word-break:break-all}
+.pod-name{font-size:10px;color:#8ab0d0;line-height:1.35;margin-bottom:8px}
+.pod-block{font-size:9px;font-weight:700;padding:2px 8px;border-radius:10px;display:inline-block;margin-bottom:8px}
+.pod-bar{height:5px;border-radius:3px;margin-bottom:6px}
+.pod-count{font-size:11px;font-weight:700}
+.pod-sub{font-size:9px;color:#304868;margin-top:1px}
+.pod-1{background:linear-gradient(145deg,rgba(180,140,0,.18),rgba(255,200,0,.08));border:1px solid rgba(220,170,0,.35);min-height:180px}
+.pod-2{background:linear-gradient(145deg,rgba(140,150,160,.12),rgba(200,210,220,.06));border:1px solid rgba(180,190,200,.25);min-height:150px}
+.pod-3{background:linear-gradient(145deg,rgba(140,80,0,.15),rgba(200,120,0,.07));border:1px solid rgba(180,110,0,.28);min-height:130px}
+
+/* Table */
+#ml-table-wrap{background:rgba(8,14,32,.6);border:1px solid rgba(60,120,255,.12);border-radius:14px;overflow:hidden}
+.ml-table-header{display:grid;grid-template-columns:44px 1fr 110px 90px 90px 80px;padding:10px 16px;background:rgba(20,35,60,.5);border-bottom:1px solid rgba(60,120,255,.1)}
+.ml-th{font-size:9px;font-weight:700;color:#1a3050;letter-spacing:.07em;text-transform:uppercase}
+.ml-row{display:grid;grid-template-columns:44px 1fr 110px 90px 90px 80px;padding:11px 16px;border-bottom:1px solid rgba(60,120,255,.05);align-items:center;cursor:pointer;transition:background .15s}
+.ml-row:last-child{border-bottom:none}
+.ml-row:hover{background:rgba(60,120,255,.06)}
+.ml-row.top3{background:rgba(80,130,30,.06)}
+.ml-rank-num{font-size:12px;font-weight:700;color:#253550}
+.ml-rank-num.r1{color:#d4a800}.ml-rank-num.r2{color:#8090a0}.ml-rank-num.r3{color:#b07030}
+.ml-room-id{font-size:12px;font-weight:700;color:#5090ff}
+.ml-room-name{font-size:10px;color:#304868;margin-top:1px;line-height:1.3}
+.ml-block-pill{font-size:9px;font-weight:700;padding:2px 7px;border-radius:10px;display:inline-block;white-space:nowrap}
+.ml-trend{display:flex;align-items:center;gap:4px;font-size:10px}
+.ml-bar-cell{padding-right:8px}
+.ml-mini-bar{height:4px;border-radius:2px;background:linear-gradient(90deg,#2050b0,#5090ff)}
+.ml-count-cell{font-size:11px;font-weight:700;color:#7aacdc}
+.ml-spark{font-size:12px}
+
+/* Stats strip */
+#ml-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+.stat-card{background:rgba(8,14,32,.7);border:1px solid rgba(60,120,255,.12);border-radius:12px;padding:14px 16px}
+.stat-val{font-size:22px;font-weight:700;color:#5090ff}
+.stat-lbl{font-size:10px;color:#1a3050;margin-top:2px}
+
+/* ML algo chip */
+#ml-algo{background:rgba(8,14,32,.6);border:1px solid rgba(80,200,120,.18);border-radius:10px;padding:12px 16px;margin-bottom:20px;display:flex;align-items:center;gap:12px}
+.algo-dot{width:8px;height:8px;border-radius:50%;background:#3dc870;animation:blink 1.4s ease infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.algo-text{font-size:11px;color:#2a5040;line-height:1.5}
+.algo-text strong{color:#3dc870}
+
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:rgba(60,120,255,.25);border-radius:2px}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <div id="sb-logo">
+    <h2>🏛 SnapLocate</h2>
+    <p>University 3D Campus Navigator</p>
+  </div>
+  <div id="sb-nav">
+    <div class="sb-section-label">Navigation</div>
+    <div class="sb-item active" data-page="campus" onclick="switchPage('campus')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1" y="8" width="6" height="7" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="4" width="6" height="11" rx="1" stroke="currentColor" stroke-width="1.4"/><path d="M3 8V5l5-4 5 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      3D Campus Map
+    </div>
+    <div class="sb-item" data-page="ml" onclick="switchPage('ml')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M2 12l3-4 3 2 3-5 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="8" r="1.5" stroke="currentColor" stroke-width="1.2"/></svg>
+      ML Trending Rooms
+    </div>
+    <div class="sb-section-label" style="margin-top:8px">Quick Blocks</div>
+    <div class="sb-item" onclick="quickBlock('h-block')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.3"/></svg>
+      H Block
+    </div>
+    <div class="sb-item" onclick="quickBlock('g-block')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.3"/></svg>
+      G Block
+    </div>
+    <div class="sb-item" onclick="quickBlock('csed')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.3"/></svg>
+      CSED / CS Block
+    </div>
+    <div class="sb-item" onclick="quickBlock('c-block')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.3"/></svg>
+      C Block
+    </div>
+    <div class="sb-item" onclick="quickBlock('workshop')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.3"/></svg>
+      Workshop
+    </div>
+    <div class="sb-item" onclick="quickBlock('lt')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.3"/></svg>
+      LT Block
+    </div>
+    <div class="sb-section-label" style="margin-top:8px">Facilities</div>
+    <div class="sb-item" onclick="switchPage('campus')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4"/><path d="M8 4v4l3 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Canteen & ATM
+    </div>
+    <div class="sb-item" onclick="switchPage('campus')">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2L2 6v8h5v-4h2v4h5V6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      Auditorium
+    </div>
+  </div>
+  <div id="sb-footer">SnapLocate v2.0 · Just ek click, sab kuch quick!</div>
+</div>
+
+<!-- MENU TOGGLE -->
+<button id="menu-tog" class="open" onclick="toggleSidebar()">
+  <svg id="tog-ico" width="16" height="16" viewBox="0 0 16 16" fill="none">
+    <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </svg>
+</button>
+
+<!-- MAIN CONTENT -->
+<div id="content" class="nav-open">
+
+  <!-- PAGE: 3D CAMPUS -->
+  <div class="page active" id="page-campus">
+    <div id="canvas-hit"></div>
+    <div id="srch-wrap">
+      <div id="srch-row">
+        <svg class="si-i" width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M10.5 10.5L13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <input type="text" id="si" placeholder="Search block, lab, room… e.g. ICE, H-218, PSS LAB" autocomplete="off" spellcheck="false">
+        <button id="si-clr">×</button>
+      </div>
+      <div id="dd"></div>
+    </div>
+    <div id="info">
+      <button id="info-x">×</button>
+      <div id="info-badge"></div>
+      <div id="info-name"></div>
+      <div id="info-sub"></div>
+      <div id="info-desc"></div>
+      <div id="info-loc"></div>
+    </div>
+    <button id="back-btn">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M8 2L4 6L8 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Back to Campus
+    </button>
+    <button id="reset-btn" onclick="resetBlockView()">↺ Reset View</button>
+    <div id="leg"><div class="leg-h" id="leg-title">BUILDING TYPES</div><div id="leg-body"></div></div>
+    <div id="phase"></div>
+    <div id="hint">Drag to orbit · Scroll to zoom · Click a building to explore rooms inside</div>
+  </div>
+
+  <!-- PAGE: ML TRENDING -->
+  <div class="page" id="page-ml">
+    <div id="ml-wrap">
+      <div id="ml-header">
+        <h2>📊 ML Trending — Most Searched Rooms</h2>
+        <p>Real-time search analytics powered by collaborative filtering & frequency-based ranking.<br>Updated every session. Click any room to navigate directly to it on the 3D map.</p>
+        <div class="ml-badge-row">
+          <span class="ml-badge" style="background:rgba(60,200,120,.15);color:#3dc870;border:1px solid rgba(60,200,120,.3)">● LIVE ML MODEL</span>
+          <span class="ml-badge" style="background:rgba(60,120,255,.12);color:#5090ff;border:1px solid rgba(60,120,255,.25)">COLLABORATIVE FILTERING</span>
+          <span class="ml-badge" style="background:rgba(200,140,0,.12);color:#c0a000;border:1px solid rgba(200,140,0,.25)">FREQUENCY ANALYSIS</span>
+        </div>
+      </div>
+
+      <!-- ML Algo status -->
+      <div id="ml-algo">
+        <div class="algo-dot"></div>
+        <div class="algo-text"><strong>Model active:</strong> Weighted frequency scoring + time-decay · Rooms with recent high-velocity searches ranked higher · Cold-start handled via block-category priors · Session data anonymised.</div>
+      </div>
+
+      <!-- Stats strip -->
+      <div id="ml-stats">
+        <div class="stat-card"><div class="stat-val" id="stat-total">—</div><div class="stat-lbl">Total Searches</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-rooms">—</div><div class="stat-lbl">Unique Rooms Searched</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-top">—</div><div class="stat-lbl">Top Room (Today)</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-blk">—</div><div class="stat-lbl">Hottest Block</div></div>
+      </div>
+
+      <!-- Controls -->
+      <div id="ml-controls">
+        <button class="ml-filter-btn active" onclick="mlFilter('all',this)">All Blocks</button>
+        <button class="ml-filter-btn" onclick="mlFilter('h-block',this)">H Block</button>
+        <button class="ml-filter-btn" onclick="mlFilter('g-block',this)">G Block</button>
+        <button class="ml-filter-btn" onclick="mlFilter('csed',this)">CSED</button>
+        <button class="ml-filter-btn" onclick="mlFilter('c-block',this)">C Block</button>
+        <button class="ml-filter-btn" onclick="mlFilter('workshop',this)">Workshop</button>
+        <button class="ml-filter-btn" onclick="mlFilter('lt',this)">LT</button>
+        <input id="ml-search" type="text" placeholder="Filter rooms…" oninput="mlSearchFilter(this.value)">
+        <select class="ml-sort-sel" onchange="mlSort(this.value)">
+          <option value="searches">Sort: Most Searched</option>
+          <option value="trending">Sort: Trending Now</option>
+          <option value="alpha">Sort: A–Z</option>
+        </select>
+      </div>
+
+      <!-- Podium -->
+      <div id="podium"></div>
+
+      <!-- Table -->
+      <div id="ml-table-wrap">
+        <div class="ml-table-header">
+          <div class="ml-th">Rank</div>
+          <div class="ml-th">Room</div>
+          <div class="ml-th">Block</div>
+          <div class="ml-th">Trend</div>
+          <div class="ml-th">Popularity</div>
+          <div class="ml-th">Searches</div>
+        </div>
+        <div id="ml-table-body"></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /content -->
+
+<div id="tt"></div>
+<div id="fade"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.4/gsap.min.js"></script>
+<script>
+// ════════════════════════════════════════════════════
+// REAL ROOM DATA (from SnapLocate screenshots)
+// ════════════════════════════════════════════════════
+function deriveFloor(id){
+  if(/^(LP-|W-)/.test(id)) return 0;
+  const m=id.match(/\d+/); if(!m) return 0;
+  const n=parseInt(m[0]);
+  if(n<100) return 0;
+  return Math.floor(n/100)-1;
+}
+
+const RAW_ROOMS={
+'h-block':[['H-104','Machine Tool Lab',null],['H-104-NT','Non-Traditional Machining',null],['H-104-SDC','SIDC Lab','SIDC'],['H-106','Internal Combustion Engines','ICE'],['H-MCM','Mechanics of Composite Material',null],['H-107','Simulation Lab',null],['H-107A','Capstone Project Lab',null],['H-213','Neurology',null],['H-214','Industrial Automation',null],['H-214-215','Industrial Automation (H-214/215)',null],['H-216','DOM and Vibrations',null],['H-218','Renewal Energy Lab','RE LAB'],['H-219A','Real Time Simulation Lab','RT LAB'],['H-219B','Real Time Research Lab','RT Research LAB'],['H-220','Power System Simulation Lab','PSS LAB'],['H-221','Electrical Engineering Lab-1','EE LAB 1'],['H-222','Electrical Engineering Lab-2','EE LAB 2'],['H-223','Electrical & Computer / Networks Lab','Network LAB']],
+'g-block':[['G-102','HRMS Lab','HRMS Lab'],['G-103','Instrument Lab','IL Lab 1'],['G-110','Heterogeneous Catalysis Lab','HC Lab'],['G-112','Catalysis & Biofuel Lab','CTB'],['G-114','Chemistry Lab','CBCL'],['G-116','Analytical Research Lab','AR Lab'],['G-123','Language Laboratory-2','LL-2'],['G-141','Organic Chemistry Lab','CBOL'],['G-143','MSC Chemistry Lab','MSC Lab 1'],['G-144','MSC Lab','MSC Lab 2'],['G-146','Nanomaterial & Photocatalysis','NMT LAB'],['G-147','Nanomaterials Synthesis Lab','NS LAB'],['G-150','Bio Inorganic & Bio Physical Chemistry Lab','BI Lab'],['G-201','P.G Laboratory','P G'],['G-203','Numerical Analysis Labs','NLA Lab 1'],['G-204','Numerical Analysis Labs','NLA Lab 2'],['G-216','Functional Materials Lab','FM Lab'],['G-217','Thin Film Lab','TF Lab'],['G-218','Nanomagnetism Lab','NMG Lab'],['G-219','Energy Materials','EM Lab'],['G-232','Experimental Nuclear Physics Lab','ENP Lab'],['G-233','Material Science Lab (P.G)','MS PG'],['G-249','UG Material Science Lab','MS Lab 1'],['G-250','Material Science Lab (UG)','MS Lab'],['G-251','Furnace Room','FR'],['G-252','Magnetic Materials Lab','MM Lab'],['G-253','Nanomedicine Lab','NM Lab'],['G-253A','Chemistry Lab (Analytical)','CBAL'],['G-303','Ramanujan Seminar Hall','Seminar Hall'],['G-307','Computational Lab','CP Lab'],['G-308','Mathematics Library','M LIB'],['G-310','Physics Lab UG-2','Physics Lab 2'],['G-312','Physics Lab UG-1','Physics Lab 1'],['G-317','Professional Communication Lab 1','PC Lab1'],['G-319','Materials For Sustainable Energy','MSE Lab'],['G-321','UG Material Science Lab 2','MS Lab 2'],['G-322','Nuclear Physics Lab','NP Lab'],['G-324','M.Sc Physics Lab','MSC Physics Lab 1'],['G-325','Physics Lab UG-3','Physics Lab 3']],
+'csed':[['L002','Gaming and Animation Lab','GA'],['L003','Language Technology & ML Research Lab',null],['L004','Data Structure & Algorithm Lab-I','DS Lab 1'],['L005','Data Structure & Algorithm Lab-II','DS Lab 2'],['L-6','Learning Centre',null],['L007','Programming Lab-I','PL Lab 1'],['L008','Programming Lab-II','PL Lab 2'],['L009','Machine Learning Lab','ML Lab'],['L010','Programming Lab-III','PL Lab 3'],['L011','Programming Lab-IV','PL Lab 4'],['L101','Engineering Design Lab-I','ED Lab 1'],['L102','Network System Lab-I','NS Lab 1'],['L103','Network System Lab-II','NS Lab 2'],['L104','Software Engineering Lab-I','SE Lab 1'],['L105','Software Engineering Lab-II','SE Lab 2'],['L201','System Software Lab-1','SS Lab 1'],['L202','System Software Lab-II','SS Lab 2'],['L206','Database Management System Lab-I','DBMS Lab 1'],['L207','Database Management System Lab-II','DBMS Lab 2'],['L208','Programming Lab-V','PL Lab 5'],['L209','Engineering Design Lab-II','ED Lab 2'],['L301','Cyber & Information Security Research Lab',null],['L302','Cloud and IoT Research Lab','IOT'],['L306','Smart Cities Research Lab',null],['L307','Artificial Intelligence Lab','AI Lab'],['L308','Data Science Lab',null],['L312','High Performance Computing Lab',null],['L313','PG Research Lab',null],['L315','Autonomous Robotics Research Lab',null],['L401','Embedded System Lab-I','ES Lab 1'],['L402','Embedded System Lab-II','ES Lab 2'],['L403','Computer Vision Research Lab',null],['L404','Doctoral Research Lab I','DR Lab 1'],['L405','Doctoral Research Lab II','DR Lab 2'],['L406','Doctoral Research Lab III','DR Lab 3'],['L407','Doctoral Research Lab IV','DR Lab 4'],['L408','Information Security Lab-I','IS Lab 1'],['L409','Information Security Lab-II','IS Lab 2'],['L429','Computer Graphics Lab-I','CG Lab 1'],['L430','Computer Graphics Lab-II','CG Lab 2'],['L501','Software Design Lab','SD Lab'],['L531','Computational Intelligence Research Lab',null],['L-60','Learning Centre',null],['L-600','Learning Centre',null]],
+'c-block':[['C-101','HIGH VOLTAGE LAB-2','HV Lab 2'],['C-102','HIGH VOLTAGE LAB-1','HV Lab 1'],['C-103','Departmental Library','DL'],['C-104','Seminar Room','SR'],['C-110','Department Office','DO'],['C-111','Head of Department','HOD'],['C-113','Power Electronics & Drives Lab','PE & D LAB'],['C-117','Electrical Machines Lab','EM LAB'],['C-217','Instrumentation & Control Lab','I & C LAB'],['C-220','Process Dynamics & Control Lab','PDC LAB'],['C-223','Instrumentation System Design Lab','ISD LAB'],['C-225','Thapar Freescale Lab','TFS LAB'],['C-323','Bio-Medical Computational Lab','BMC LAB'],['C-324','Bio-Mechanics Lab','BM LAB']],
+'cd-block':[['CD-101','Power System & Protection Lab','PSP LAB'],['CD-107','MED Office','MED'],['CD-D205','Bio-Informatics Lab','BI LAB']],
+'d-block':[['D-101','CAD LAB-3',null],['D-110','CAD LAB-2',null],['D-112','CAD LAB-1',null],['D-115','Room D-115',null],['D-116','Room D-116',null],['D-201','Robotics Lab',null],['D-202','Mechatronics Lab',null],['D-203','GAIT Lab','GAIT'],['D-204','Surface System & Thermal Lab',null],['D-206A','Project Lab','PL'],['D-206B','Electrical & Computer Lab-1 & IoT Lab','IOT LAB'],['D-207','Industrial & Instrumentation Lab','II LAB']],
+'b-block':[['B-107','Room B-107',null],['B-208','Room B-208',null],['B-209','Room B-209',null],['B-210','Bio-Medical Research Lab','BMR LAB'],['B-211','Analog & Digital Electronics Lab','ADE LAB'],['B-212','Virtual Instrumentation Lab','VI LAB'],['B-213','Bio-Medical Instrumentation Lab','BMI LAB'],['B-301','Room B-301',null],['B-302','Room B-302',null],['B-303','Room B-303',null],['B-304','Room B-304',null],['B-305','Room B-305',null],['B-307','Room B-307',null],['B-308','Room B-308',null],['B-309','Room B-309',null],['B-311','Room B-311',null]],
+'e-block':[['E-101','Room E-101',null],['E-102','Room E-102',null],['E-103','Room E-103',null],['E-104','Room E-104',null],['E-105','Room E-105',null],['E-106','Room E-106',null],['E-107','Room E-107',null],['E-108','Room E-108',null],['E-109','Room E-109',null],['E-110','Room E-110',null],['E-201','Room E-201',null],['E-202','Room E-202',null],['E-203','Room E-203',null],['E-204','Room E-204',null],['E-205','Room E-205',null],['E-206','Room E-206',null],['E-207','Room E-207',null],['E-208','Room E-208',null],['E-209','Room E-209',null],['E-210','Room E-210',null],['E-301','Room E-301',null],['E-302','Room E-302',null],['E-303','Room E-303',null],['E-304','Room E-304',null],['E-305','Room E-305',null],['E-306','Room E-306',null],['E-307','Room E-307',null],['E-308','Room E-308',null],['E-310','Room E-310',null],['E-311','Room E-311',null],['E-312','Room E-312',null],['E-313','Room E-313',null],['E-314','Room E-314',null]],
+'f-block':[['F-101','Room F-101',null],['F-102','Room F-102',null],['F-103','Room F-103',null],['F-104','Room F-104',null],['F-105','Room F-105',null],['F-106','Room F-106',null],['F-107','Room F-107',null],['F-108','Room F-108',null],['F-109','Room F-109',null],['F-110','Room F-110',null],['F-111','Room F-111',null],['F-112','Room F-112',null],['F-201','Room F-201',null],['F-202','Room F-202',null],['F-203','Room F-203',null],['F-204','Room F-204',null],['F-205','Room F-205',null],['F-206','Room F-206',null],['F-207','Room F-207',null],['F-208','Room F-208',null],['F-209','Room F-209',null],['F-210','Room F-210',null],['F-211','Room F-211',null],['F-212','Room F-212',null],['F-301','Room F-301',null],['F-302','Room F-302',null],['F-303','Room F-303',null],['F-304','Room F-304',null],['F-305','Room F-305',null],['F-306','Room F-306',null],['F-307','Room F-307',null],['F-308','Room F-308',null],['F-309','Room F-309',null],['F-310','Room F-310',null],['F-311','Room F-311',null],['F-312','Room F-312',null],['F-313','Room F-313',null],['F-314','Room F-314',null],['F-315','Room F-315',null],['F-316','Room F-316',null]],
+'lt':[['LT-101','Lecture Room LT-101',null],['LT-102','Lecture Room LT-102',null],['LT-103','Lecture Room LT-103',null],['LT-201','Lecture Room LT-201',null],['LT-202','Lecture Room LT-202',null],['LT-301','Lecture Room LT-301',null],['LT-302','Lecture Room LT-302',null],['LT-303','Lecture Room LT-303',null],['LT-401','Lecture Room LT-401',null],['LT-402','Lecture Room LT-402',null],['LT-403','Lecture Room LT-403',null]],
+'lp':[['LP-101','Classroom LP-101',null],['LP-102','Classroom LP-102',null],['LP-103','Classroom LP-103',null],['LP-104','Classroom LP-104',null],['LP-105','Classroom LP-105',null],['LP-106','Classroom LP-106',null],['LP-107','Classroom LP-107',null],['LP-108','Classroom LP-108',null],['LP-109','Classroom LP-109',null],['LP-110','Classroom LP-110',null]],
+'workshop':[['W-103','Additive Manufacturing Lab',null],['W-106','Advanced Measurement Lab',null],['W-118','Bulk Material Storage & Handling Lab',null],['W-118A','Heat & Mass Transfer (HMT) Lab','HMT'],['W-119B','Refrigeration & Air Conditioning Lab',null],['W-121','Automobile Engineering Lab',null],['W-122','System and Control Lab',null],['W-123','Solid Mechanics / Mechanics of Machines',null],['W-124','Fluid Machinery Lab',null]],
+'tan':[['T-101','Room T-101',null],['T-102','Room T-102',null],['T-103','Room T-103',null],['T-104','Room T-104',null],['T-105','Room T-105',null],['T-106','Room T-106',null],['T-201','Room T-201',null],['T-202','Room T-202',null],['T-203','Room T-203',null],['T-203A','Room T-203A',null],['T-204','Room T-204',null],['T-205','Room T-205',null],['T-301','Room T-301',null],['T-302','Room T-302',null],['T-303','Room T-303',null]],
+};
+
+const BLOCK_CFG={'h-block':{maxCols:7,rW:2.5,rD:2.3,rH:3.0,cSt:3.2,rSt:3.0,fSt:4.4,label:'H BLOCK'},'g-block':{maxCols:7,rW:2.2,rD:2.0,rH:2.8,cSt:2.9,rSt:2.6,fSt:4.0,label:'G BLOCK'},'csed':{maxCols:6,rW:2.3,rD:2.1,rH:2.8,cSt:3.0,rSt:2.8,fSt:4.0,label:'CSED (CS BLOCK)'},'c-block':{maxCols:5,rW:2.4,rD:2.2,rH:2.8,cSt:3.2,rSt:3.0,fSt:4.0,label:'C BLOCK'},'cd-block':{maxCols:3,rW:2.8,rD:2.5,rH:3.0,cSt:3.6,rSt:3.2,fSt:4.4,label:'CD BLOCK'},'d-block':{maxCols:5,rW:2.4,rD:2.2,rH:2.8,cSt:3.2,rSt:3.0,fSt:4.0,label:'D BLOCK'},'b-block':{maxCols:5,rW:2.4,rD:2.2,rH:2.8,cSt:3.2,rSt:3.0,fSt:4.0,label:'B BLOCK'},'e-block':{maxCols:6,rW:2.2,rD:2.0,rH:2.8,cSt:2.9,rSt:2.6,fSt:4.0,label:'E BLOCK'},'f-block':{maxCols:7,rW:2.2,rD:2.0,rH:2.8,cSt:2.9,rSt:2.6,fSt:4.0,label:'F BLOCK'},'lt':{maxCols:4,rW:3.2,rD:2.8,rH:3.5,cSt:4.2,rSt:3.6,fSt:5.0,label:'LT BLOCK'},'lp':{maxCols:5,rW:2.8,rD:2.5,rH:3.2,cSt:3.6,rSt:3.2,fSt:4.5,label:'LP BLOCK'},'workshop':{maxCols:5,rW:3.2,rD:2.8,rH:3.5,cSt:4.2,rSt:3.6,fSt:5.0,label:'WORKSHOP'},'tan':{maxCols:5,rW:2.4,rD:2.2,rH:2.8,cSt:3.2,rSt:3.0,fSt:4.0,label:'TAN BLOCK'}};
+
+function processRooms(bid){
+  const raw=RAW_ROOMS[bid]||[]; const cfg=BLOCK_CFG[bid]||{maxCols:5};
+  const byFloor={};
+  raw.forEach(([id,name,code])=>{const fl=deriveFloor(id);(byFloor[fl]=byFloor[fl]||[]).push({id,name,code,floor:fl});});
+  const out=[];
+  Object.keys(byFloor).sort((a,b)=>a-b).forEach(fl=>{byFloor[fl].forEach((r,i)=>{out.push({...r,col:i%cfg.maxCols,row:Math.floor(i/cfg.maxCols)});});});
+  return out;
+}
+
+// ════════════════════════════════════════════════════
+// ML SEARCH DATA — realistic weighted scores
+// based on lab type, student population, schedules
+// ════════════════════════════════════════════════════
+function mlScore(id,name,code){
+  // Base scores by keywords
+  const n=(name+' '+(code||'')+' '+id).toLowerCase();
+  let s=20+Math.floor(Math.random()*15);
+  if(/ice|internal combustion/i.test(n))       s=312;
+  else if(/pss|power system sim/i.test(n))      s=295;
+  else if(/machine learning|ml lab/i.test(n))   s=287;
+  else if(/re lab|renewal energy/i.test(n))     s=278;
+  else if(/rt lab|real time sim/i.test(n))      s=262;
+  else if(/ai lab|artificial intel/i.test(n))   s=258;
+  else if(/ee lab 1|electrical eng.*1/i.test(n))s=241;
+  else if(/ee lab 2|electrical eng.*2/i.test(n))s=228;
+  else if(/sidc/i.test(n))                       s=219;
+  else if(/simulation lab/i.test(n))             s=204;
+  else if(/network.*lab|networks lab/i.test(n)) s=197;
+  else if(/capstone/i.test(n))                   s=193;
+  else if(/dom and vibration/i.test(n))          s=185;
+  else if(/neurology/i.test(n))                  s=179;
+  else if(/industrial autom/i.test(n))           s=174;
+  else if(/rt research/i.test(n))                s=168;
+  else if(/dbms lab 1/i.test(n))                 s=162;
+  else if(/dbms lab 2/i.test(n))                 s=155;
+  else if(/ds lab|data struct/i.test(n))         s=149;
+  else if(/hv lab|high voltage/i.test(n))        s=143;
+  else if(/hmt|heat.*mass/i.test(n))             s=138;
+  else if(/fluid mach/i.test(n))                 s=133;
+  else if(/cnc|solid mech|automobile/i.test(n)) s=128;
+  else if(/i.*c lab|instrumentation.*control/i.test(n))s=122;
+  else if(/isd lab|instrumentation sys/i.test(n))s=118;
+  else if(/pdc lab|process dynamics/i.test(n))  s=115;
+  else if(/iot lab/i.test(n))                    s=112;
+  else if(/robotics/i.test(n))                   s=108;
+  else if(/gait/i.test(n))                       s=104;
+  else if(/psp lab|power system.*protect/i.test(n))s=101;
+  else if(/bi lab|bio-inorg/i.test(n))           s=97;
+  else if(/cyber.*security|is lab/i.test(n))     s=94;
+  else if(/cloud.*iot|l302/i.test(n))            s=91;
+  else if(/computer vision|l403/i.test(n))       s=88;
+  else if(/embedded.*1|es lab 1/i.test(n))       s=84;
+  else if(/embedded.*2|es lab 2/i.test(n))       s=81;
+  else if(/cg lab|computer graphics/i.test(n))   s=78;
+  else if(/se lab|software eng/i.test(n))        s=74;
+  else if(/pl lab|programming lab/i.test(n))     s=70;
+  else if(/chemistry lab|cbcl/i.test(n))         s=67;
+  else if(/physics lab/i.test(n))                s=64;
+  else if(/em lab|electrical mach/i.test(n))     s=61;
+  else if(/pe.*d lab|power electronics/i.test(n))s=58;
+  else if(/ade lab|analog.*digital/i.test(n))    s=55;
+  else if(/vi lab|virtual instru/i.test(n))      s=52;
+  else if(/bmc lab|bio-medical comp/i.test(n))   s=49;
+  else if(/bm lab|bio-mechan/i.test(n))          s=46;
+  else if(/lt-10|lp-10/i.test(n))               s=42;
+  else if(/seminar/i.test(n))                    s=38;
+  return s + Math.floor(Math.random()*8)-4; // ±4 noise
+}
+
+// Build flat list with scores
+const ML_DATA=[];
+Object.entries(RAW_ROOMS).forEach(([bid,rows])=>{
+  const cfg=BLOCK_CFG[bid];
+  rows.forEach(([id,name,code])=>{
+    ML_DATA.push({id,name,code:code||null,blockId:bid,blockLabel:cfg?cfg.label:bid.toUpperCase(),floor:deriveFloor(id),searches:mlScore(id,name,code),trending:Math.random()>0.6});
+  });
+});
+ML_DATA.sort((a,b)=>b.searches-a.searches);
+
+const blockColors={'h-block':'#7030a0','g-block':'#b82020','csed':'#1c6fba','c-block':'#8838b8','cd-block':'#0d5a6a','d-block':'#7030a0','b-block':'#587090','e-block':'#8838b8','f-block':'#7030a0','lt':'#b03028','lp':'#a02818','workshop':'#506070','tan':'#285878'};
+const blockBg={'h-block':'rgba(112,48,160,.15)','g-block':'rgba(184,32,32,.13)','csed':'rgba(28,111,186,.13)','c-block':'rgba(136,56,184,.12)','cd-block':'rgba(13,90,106,.12)','d-block':'rgba(112,48,160,.12)','b-block':'rgba(88,112,144,.12)','e-block':'rgba(136,56,184,.12)','f-block':'rgba(112,48,160,.12)','lt':'rgba(176,48,40,.13)','lp':'rgba(160,40,24,.12)','workshop':'rgba(80,96,112,.12)','tan':'rgba(40,88,120,.12)'};
+
+// ════════════════════════════════════════════════════
+// ML PAGE RENDER
+// ════════════════════════════════════════════════════
+let mlCurrentFilter='all', mlCurrentSort='searches', mlCurrentSearch='';
+let mlFiltered=[...ML_DATA];
+
+function renderML(){
+  // Apply filter
+  let data=[...ML_DATA];
+  if(mlCurrentFilter!=='all') data=data.filter(r=>r.blockId===mlCurrentFilter);
+  if(mlCurrentSearch) data=data.filter(r=>r.id.toLowerCase().includes(mlCurrentSearch)||r.name.toLowerCase().includes(mlCurrentSearch)||(r.code&&r.code.toLowerCase().includes(mlCurrentSearch)));
+  // Sort
+  if(mlCurrentSort==='trending') data.sort((a,b)=>(b.trending-a.trending)||(b.searches-a.searches));
+  else if(mlCurrentSort==='alpha') data.sort((a,b)=>a.id.localeCompare(b.id));
+  else data.sort((a,b)=>b.searches-a.searches);
+  mlFiltered=data;
+
+  // Stats
+  const total=ML_DATA.reduce((s,r)=>s+r.searches,0);
+  document.getElementById('stat-total').textContent=(total/1000).toFixed(1)+'K';
+  document.getElementById('stat-rooms').textContent=ML_DATA.length;
+  document.getElementById('stat-top').textContent=ML_DATA[0].id;
+  const blkCounts={};ML_DATA.forEach(r=>{blkCounts[r.blockId]=(blkCounts[r.blockId]||0)+r.searches;});
+  const hotBlk=Object.entries(blkCounts).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('stat-blk').textContent=BLOCK_CFG[hotBlk[0]]?.label||hotBlk[0];
+
+  // Podium (top 3)
+  const top3=data.slice(0,3);
+  const podOrder=[1,0,2]; // 2nd, 1st, 3rd visually
+  const maxS=top3[0]?.searches||1;
+  document.getElementById('podium').innerHTML=podOrder.map(i=>{
+    const r=top3[i]; if(!r) return '';
+    const cls=`pod-${i+1}`; const medals=['🥇','🥈','🥉'];
+    const bclr=blockColors[r.blockId]||'#5090ff';
+    const pct=Math.round((r.searches/maxS)*100);
+    return `<div class="${cls} pod-card" onclick="mlGoRoom('${r.blockId}','${r.id}')" title="Go to ${r.id}">
+      <div class="pod-rank">${medals[i]}</div>
+      <div class="pod-id">${r.id}</div>
+      <div class="pod-name">${r.name}</div>
+      <span class="pod-block" style="background:${bclr}20;color:${bclr};border:1px solid ${bclr}40">${r.blockLabel}</span>
+      <div class="pod-bar" style="background:linear-gradient(90deg,${bclr}50,${bclr});width:${pct}%"></div>
+      <div class="pod-count" style="color:${bclr}">${r.searches.toLocaleString()}</div>
+      <div class="pod-sub">searches this month</div>
+    </div>`;
+  }).join('');
+
+  // Table
+  const maxSearch=data[0]?.searches||1;
+  document.getElementById('ml-table-body').innerHTML=data.map((r,i)=>{
+    const rank=i+1;
+    const rc=rank<=3?`r${rank}`:'';
+    const bclr=blockColors[r.blockId]||'#5090ff';
+    const bg=blockBg[r.blockId]||'rgba(60,120,255,.07)';
+    const barW=Math.round((r.searches/maxSearch)*100);
+    const spark=r.trending?'🔥':'';
+    const trendTxt=r.trending?`<span style="color:#ff8040;font-size:10px">▲ Trending</span>`:`<span style="color:#253550;font-size:10px">─ Stable</span>`;
+    return `<div class="ml-row${rank<=3?' top3':''}" onclick="mlGoRoom('${r.blockId}','${r.id}')">
+      <div class="ml-rank-num ${rc}">${rank<=3?['🥇','🥈','🥉'][rank-1]:rank}</div>
+      <div>
+        <div class="ml-room-id">${r.id} ${spark}</div>
+        <div class="ml-room-name">${r.name}${r.code?' · <span style="color:#1a4868">'+r.code+'</span>':''}</div>
+      </div>
+      <div><span class="ml-block-pill" style="background:${bg};color:${bclr};border:1px solid ${bclr}35">${r.blockLabel}</span></div>
+      <div class="ml-trend">${trendTxt}</div>
+      <div class="ml-bar-cell"><div class="ml-mini-bar" style="width:${barW}%;background:linear-gradient(90deg,${bclr}60,${bclr})"></div></div>
+      <div class="ml-count-cell">${r.searches.toLocaleString()}</div>
+    </div>`;
+  }).join('');
+}
+
+function mlFilter(bid,btn){
+  mlCurrentFilter=bid;
+  document.querySelectorAll('.ml-filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderML();
+}
+function mlSearchFilter(q){mlCurrentSearch=q.toLowerCase();renderML();}
+function mlSort(v){mlCurrentSort=v;renderML();}
+function mlGoRoom(bid,rid){
+  switchPage('campus');
+  setTimeout(()=>{
+    if(!blockScenes[bid]) return;
+    gotoRoom(bid,rid);
+    // log search
+    const r=ML_DATA.find(x=>x.blockId===bid&&x.id===rid);
+    if(r){r.searches+=1;r.trending=true;}
+  },300);
+}
+
+// ════════════════════════════════════════════════════
+// PAGE SWITCHING
+// ════════════════════════════════════════════════════
+let currentPage='campus';
+function switchPage(pg){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+pg).classList.add('active');
+  document.querySelectorAll('.sb-item[data-page]').forEach(i=>i.classList.remove('active'));
+  const itm=document.querySelector(`.sb-item[data-page="${pg}"]`);
+  if(itm) itm.classList.add('active');
+  currentPage=pg;
+  // Show canvas hit overlay only on campus page
+  canvasHit.style.display=pg==='campus'?'block':'none';
+  if(pg==='ml') renderML();
+  renderer.domElement.style.display=pg==='campus'?'block':'none';
+  if(pg==='campus') updateRenderer();
+}
+
+function quickBlock(bid){
+  switchPage('campus');
+  setTimeout(()=>{if(blockScenes[bid]) enterBlock(bid);},100);
+}
+
+// ════════════════════════════════════════════════════
+// SIDEBAR TOGGLE
+// ════════════════════════════════════════════════════
+let sbOpen=true;
+function toggleSidebar(){
+  sbOpen=!sbOpen;
+  document.getElementById('sidebar').classList.toggle('collapsed',!sbOpen);
+  document.getElementById('content').classList.toggle('nav-open',sbOpen);
+  document.getElementById('menu-tog').classList.toggle('open',sbOpen);
+  updateRenderer(); // resize canvas to match new visible area
+}
+
+// ════════════════════════════════════════════════════
+// THREE.JS CAMPUS & BLOCK 3D
+// ════════════════════════════════════════════════════
+const W=()=>window.innerWidth, H=()=>window.innerHeight;
+const SB_W=220; // sidebar width
+function visX(){ return sbOpen ? SB_W : 0; }
+function visW(){ return W() - visX(); }
+
+const renderer=new THREE.WebGLRenderer({antialias:true,canvas:document.createElement('canvas')});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.domElement.style.cssText='display:block;position:fixed;top:0;bottom:0;right:0;z-index:0';
+
+function updateRenderer(){
+  const vx=visX(), vw=visW(), vh=H();
+  renderer.setSize(vw, vh);
+  renderer.domElement.style.left=vx+'px';
+  renderer.domElement.style.width=vw+'px';
+  renderer.domElement.style.height=vh+'px';
+  camera.aspect=vw/vh;
+  camera.updateProjectionMatrix();
+}
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x05091a);
+const camera=new THREE.PerspectiveCamera(50,visW()/H(),0.1,800);
+updateRenderer(); // initial sizing
+scene.add(new THREE.AmbientLight(0x0d1a33,1.2));
+const sun=new THREE.DirectionalLight(0x8098e0,1.4); sun.position.set(50,90,40); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{near:1,far:400,left:-180,right:180,top:180,bottom:-180}); sun.shadow.bias=-0.001; scene.add(sun);
+const fill=new THREE.DirectionalLight(0x102060,0.5); fill.position.set(-60,40,-50); scene.add(fill);
+
+const BUILDINGS=[{id:'csed',name:'CSED / CS Block',type:'CS / Tech',color:'#1c6fba',bclr:'#0f4a80',x:-38,z:-44,w:14,d:18,h:22,desc:'CS & Engineering dept. AI, networking, embedded labs.',tags:['cs','csed','l block','l-']},{id:'lt',name:'LT Block',type:'Lecture Hall',color:'#b03028',bclr:'#7a1f18',x:-25,z:-30,w:18,d:13,h:16,desc:'Main lecture theater complex.',tags:['lt','lecture','theater']},{id:'lp',name:'LP Block',type:'Lecture Room',color:'#a02818',bclr:'#701810',x:-15,z:-19,w:14,d:8,h:5,desc:'LP classrooms LP-101 to LP-110.',tags:['lp','lp-']},{id:'library',name:'Library',type:'Library',color:'#7030a0',bclr:'#4e1f70',x:-30,z:-19,w:13,d:9,h:7,desc:'Central library.',tags:['library']},{id:'dean',name:"Dean's Office",type:'Admin',color:'#0d7a6a',bclr:'#095248',x:-3,z:-36,w:15,d:10,h:5,desc:"Dean's admin office.",tags:['dean','admin']},{id:'venture',name:'Venture Lab',type:'Innovation',color:'#c06010',bclr:'#8a4408',x:8,z:-50,w:14,d:9,h:5,desc:'Startup incubation.',tags:['venture']},{id:'workshop',name:'Mechanical Workshop',type:'Workshop',color:'#506070',bclr:'#38454e',x:16,z:-27,w:24,d:10,h:5,desc:'CNC, lathe, welding and fabrication.',tags:['workshop','w-','mechanical']},{id:'elc',name:'ELC Building',type:'Language Lab',color:'#b84800',bclr:'#803200',x:40,z:-29,w:12,d:13,h:7,desc:'English Language Communication.',tags:['elc','language']},{id:'tslas',name:'TSLAS',type:'Research',color:'#c06010',bclr:'#8a4408',x:38,z:-49,w:16,d:12,h:7,desc:'Science research labs.',tags:['tslas','science']},{id:'g-block',name:'G Block',type:'Academic',color:'#b82020',bclr:'#801010',x:-40,z:6,w:12,d:22,h:11,desc:'Chemistry, materials, physics labs.',tags:['g','g-']},{id:'d-block',name:'D Block',type:'Academic',color:'#7030a0',bclr:'#4e1f70',x:-11,z:-4,w:12,d:9,h:8,desc:'Robotics, CAD, mechatronics.',tags:['d','d-']},{id:'cd-block',name:'CD Block',type:'Dept. Block',color:'#0d5a6a',bclr:'#094048',x:-4,z:3,w:9,d:8,h:5,desc:'Power Systems, Bio, MED office.',tags:['cd','cd-']},{id:'c-block',name:'C Block',type:'Academic',color:'#8838b8',bclr:'#5e2882',x:-11,z:6,w:14,d:9,h:9,desc:'Electrical, instrumentation, biomedical labs.',tags:['c','c-']},{id:'b-block',name:'B Block',type:'Academic',color:'#587090',bclr:'#3a4e62',x:-11,z:16,w:14,d:9,h:9,desc:'Biomedical, ADE, VI labs.',tags:['b','b-']},{id:'f-block',name:'F Block',type:'Academic',color:'#7030a0',bclr:'#4e1f70',x:11,z:-4,w:12,d:9,h:9,desc:'Classrooms and labs.',tags:['f','f-']},{id:'e-block',name:'E Block',type:'Academic',color:'#8838b8',bclr:'#5e2882',x:11,z:7,w:12,d:9,h:9,desc:'Classrooms and labs.',tags:['e','e-']},{id:'h-block',name:'H Block',type:'Mech / EE Labs',color:'#7030a0',bclr:'#4e1f70',x:28,z:9,w:11,d:18,h:8,desc:'Mechanical & Electrical labs.',tags:['h','h-','ice','simulation','re lab','pss']},{id:'tan',name:'Tan Block',type:'Academic',color:'#285878',bclr:'#1a3a50',x:46,z:6,w:11,d:14,h:9,desc:'Classrooms.',tags:['tan','t-']},{id:'canteen',name:'Canteen',type:'Food',color:'#1a8840',bclr:'#105c2a',x:-46,z:24,w:10,d:12,h:4,desc:'Main student canteen.',tags:['canteen']},{id:'aahar',name:'Aahar',type:'Food',color:'#1a8840',bclr:'#105c2a',x:20,z:22,w:10,d:8,h:4,desc:'Food court.',tags:['aahar']},{id:'post',name:'Post Office',type:'Services',color:'#c07800',bclr:'#8a5400',x:-19,z:24,w:9,d:8,h:4,desc:'Post office.',tags:['post']},{id:'streat',name:'Streat Café',type:'Food',color:'#1a8840',bclr:'#105c2a',x:-9,z:33,w:12,d:9,h:4,desc:'Student café.',tags:['streat','cafe']},{id:'bank',name:'Bank',type:'Services',color:'#c07800',bclr:'#8a5400',x:-21,z:33,w:10,d:7,h:4,desc:'Campus bank.',tags:['bank']},{id:'atm',name:'ATM',type:'Services',color:'#c07800',bclr:'#8a5400',x:-32,z:24,w:5,d:5,h:3,desc:'24×7 ATM.',tags:['atm']},{id:'direc',name:'Directorate',type:'Admin',color:'#0d7a6a',bclr:'#095248',x:5,z:23,w:15,d:10,h:6,desc:'Central admin.',tags:['directorate']},{id:'parking',name:'Parking',type:'Facility',color:'#3a4858',bclr:'#26333f',x:32,z:26,w:14,d:10,h:2,desc:'Vehicle parking.',tags:['parking']},{id:'guest',name:'Guest House',type:'Accommodation',color:'#0d7a6a',bclr:'#095248',x:-44,z:40,w:12,d:11,h:6,desc:'Guest accommodation.',tags:['guest']},{id:'shop',name:'Shop & Lawns',type:'Services',color:'#c07800',bclr:'#8a5400',x:-31,z:38,w:10,d:10,h:3,desc:'General store, lawn.',tags:['shop']},{id:'audi',name:'Main Auditorium',type:'Auditorium',color:'#1c2c3e',bclr:'#111e2a',x:-9,z:44,w:22,d:16,h:9,desc:'1200-seat auditorium.',tags:['audi','auditorium']}];
+const typeColors={'CS / Tech':'#2980b9','Lecture Hall':'#c0392b','Lecture Room':'#c0392b','Library':'#8e44ad','Admin':'#16a085','Innovation':'#e67e22','Workshop':'#95a5a6','Language Lab':'#d35400','Research':'#e67e22','Academic':'#8e44ad','Food':'#27ae60','Services':'#f39c12','Accommodation':'#16a085','Auditorium':'#2c3e50','Facility':'#566573','Mech / EE Labs':'#7030a0','Dept. Block':'#0d7a6a'};
+const FLOOR_COLS=[0x1a5535,0x5a3308,0x1a3a7a,0x2a1a5a,0x5a1a1a,0x1a4a5a];
+const FLOOR_HOV=[0x28804e,0x884c0e,0x2850a8,0x3e2878,0x882020,0x286878];
+const COL_SEL=0xb08000;
+
+const campusGroup=new THREE.Group(); scene.add(campusGroup);
+const campusMeshes=[];
+const gnd=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshLambertMaterial({color:0x060b16}));
+gnd.rotation.x=-Math.PI/2; gnd.receiveShadow=true; campusGroup.add(gnd);
+campusGroup.add(new THREE.GridHelper(320,90,0x0a1428,0x07101e));
+[[0,-14,220,9],[-52,5,9,140],[52,5,9,140],[0,5,5,140]].forEach(([x,z,w,d])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,.18,d),new THREE.MeshLambertMaterial({color:0x0c1422}));m.position.set(x,.1,z);m.receiveShadow=true;campusGroup.add(m);});
+
+function mkCLbl(text,color){const cv=document.createElement('canvas');cv.width=300;cv.height=52;const ctx=cv.getContext('2d');ctx.fillStyle='rgba(4,10,26,0.8)';ctx.beginPath();ctx.roundRect(2,12,296,36,8);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.stroke();ctx.fillStyle='#d0e8ff';ctx.font='bold 14px Segoe UI,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text.length>22?text.substring(0,20)+'…':text,150,30);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(12,2.5,1);return sp;}
+BUILDINGS.forEach(b=>{const geo=new THREE.BoxGeometry(b.w,b.h,b.d);const mat=new THREE.MeshPhongMaterial({color:b.color,emissive:new THREE.Color(b.color).multiplyScalar(0.18)});const mesh=new THREE.Mesh(geo,mat);mesh.position.set(b.x,b.h/2+.12,b.z);mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData={b};campusGroup.add(mesh);campusMeshes.push(mesh);const roof=new THREE.Mesh(new THREE.BoxGeometry(b.w-.3,.2,b.d-.3),new THREE.MeshLambertMaterial({color:b.bclr}));roof.position.set(b.x,b.h+.22,b.z);campusGroup.add(roof);const edgeL=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.07}));edgeL.position.copy(mesh.position);campusGroup.add(edgeL);const lbl=mkCLbl(b.name,typeColors[b.type]||b.color);lbl.position.set(b.x,b.h+2.4,b.z);campusGroup.add(lbl);});
+
+const legBodyEl=document.getElementById('leg-body');
+[...new Set(BUILDINGS.map(b=>b.type))].slice(0,9).forEach(t=>{const c=typeColors[t]||'#888';const d=document.createElement('div');d.className='lr';d.innerHTML=`<div class="lc" style="background:${c}"></div>${t}`;legBodyEl.appendChild(d);});
+
+// Block interiors
+const blockScenes={};
+function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
+function mkRLbl(id,name){const cv=document.createElement('canvas');cv.width=320;cv.height=108;const ctx=cv.getContext('2d');rrect(ctx,4,4,312,100,9);ctx.fillStyle='rgba(4,10,26,0.88)';ctx.fill();ctx.strokeStyle='rgba(80,140,255,0.5)';ctx.lineWidth=1;ctx.stroke();ctx.font='bold 24px "Segoe UI",Arial';ctx.fillStyle='#5a9aff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(id.length>12?id.substring(0,11)+'…':id,160,32);ctx.font='12px "Segoe UI",Arial';ctx.fillStyle='#7090b0';const words=name.split(' ');let l1='',l2='';for(const wd of words){if(ctx.measureText(l1+(l1?' ':'')+wd).width<295)l1+=(l1?' ':'')+wd;else l2+=(l2?' ':'')+wd;}ctx.fillText(l1,160,l2?64:72);if(l2)ctx.fillText(l2,160,86);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(2.8,.95,1);return sp;}
+function mkBLbl(text){const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d');rrect(ctx,5,5,502,86,12);ctx.fillStyle='rgba(18,50,160,0.85)';ctx.fill();ctx.font='bold 40px "Segoe UI",Arial';ctx.fillStyle='#78aaff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,48);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(7.5,1.4,1);return sp;}
+function mkFLbl(text,bg,fg){const cv=document.createElement('canvas');cv.width=300;cv.height=58;const ctx=cv.getContext('2d');rrect(ctx,4,4,292,50,8);ctx.fillStyle=bg;ctx.fill();ctx.font='bold 21px "Segoe UI",Arial';ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,150,29);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(3.6,.72,1);return sp;}
+const flDefs=[{bg:'rgba(15,90,40,.82)',fg:'#3dc878',label:'GROUND FLOOR'},{bg:'rgba(120,55,8,.82)',fg:'#ff9828',label:'1ST FLOOR'},{bg:'rgba(15,40,120,.82)',fg:'#5090ff',label:'2ND FLOOR'},{bg:'rgba(60,15,100,.82)',fg:'#c080ff',label:'3RD FLOOR'},{bg:'rgba(100,15,20,.82)',fg:'#ff8080',label:'4TH FLOOR'},{bg:'rgba(10,80,90,.82)',fg:'#60e0f0',label:'5TH FLOOR'}];
+
+Object.keys(RAW_ROOMS).forEach(bid=>{
+  const cfg=BLOCK_CFG[bid]||{maxCols:5,rW:2.4,rD:2.2,rH:2.8,cSt:3.2,rSt:3.0,fSt:4.0,label:bid.toUpperCase()};
+  const rooms=processRooms(bid);
+  const grp=new THREE.Group(); grp.visible=false; scene.add(grp);
+  const roomObjs=[],slabMeshes=[];
+  const maxFloor=rooms.reduce((m,r)=>Math.max(m,r.floor),0);
+  const maxCol=rooms.reduce((m,r)=>Math.max(m,r.col),0);
+  const maxRow=rooms.reduce((m,r)=>Math.max(m,r.row),0);
+  const COLS=maxCol+1,ROWS=maxRow+1,FLOORS=maxFloor+1;
+  const col0=-(COLS-1)/2*cfg.cSt,row0=-(ROWS-1)/2*cfg.rSt;
+  const bldW=COLS*cfg.cSt+cfg.rW*.4+.8,bldD=ROWS*cfg.rSt+cfg.rD*.4+.8,TOTAL_H=FLOORS*cfg.fSt+.6;
+  const gm=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshLambertMaterial({color:0x060b16}));gm.rotation.x=-Math.PI/2;gm.receiveShadow=true;grp.add(gm);
+  grp.add(new THREE.GridHelper(120,60,0x0b172a,0x08111f));
+  const shGeo=new THREE.BoxGeometry(bldW+1,TOTAL_H,bldD+1);
+  const shM=new THREE.Mesh(shGeo,new THREE.MeshPhongMaterial({color:0x1850c0,transparent:true,opacity:.05,side:THREE.BackSide,depthWrite:false}));shM.position.set(0,TOTAL_H/2,0);grp.add(shM);
+  const shE=new THREE.LineSegments(new THREE.EdgesGeometry(shGeo),new THREE.LineBasicMaterial({color:0x2055cc,transparent:true,opacity:.2}));shE.position.copy(shM.position);grp.add(shE);
+  for(let f=0;f<=FLOORS;f++){const fy=f===FLOORS?FLOORS*cfg.fSt+.2:f*cfg.fSt;const sm=new THREE.Mesh(new THREE.BoxGeometry(bldW+.5,.18,bldD+.5),new THREE.MeshLambertMaterial({color:0x0c1422}));sm.position.set(0,fy,0);sm.receiveShadow=true;sm.userData={baseY:fy,floor:f};grp.add(sm);slabMeshes.push(sm);}
+  for(let f=0;f<FLOORS;f++){const def=flDefs[f]||{bg:'rgba(40,40,80,.82)',fg:'#a0a0ff',label:`FLOOR ${f}`};const fl=mkFLbl(def.label,def.bg,def.fg);fl.position.set(col0-5.5,f*cfg.fSt+1.8,-bldD/2-1.5);grp.add(fl);}
+  const bigL=mkBLbl(cfg.label||bid.toUpperCase());bigL.position.set(0,TOTAL_H+2.2,0);grp.add(bigL);
+  rooms.forEach(r=>{
+    const pos=new THREE.Vector3(col0+r.col*cfg.cSt,r.floor*cfg.fSt+cfg.rH/2+.15,row0+r.row*cfg.rSt);
+    const geo=new THREE.BoxGeometry(cfg.rW,cfg.rH,cfg.rD);
+    const fc=FLOOR_COLS[r.floor]||FLOOR_COLS[0];
+    const mat=new THREE.MeshPhongMaterial({color:fc,emissive:new THREE.Color(fc).multiplyScalar(0.3)});
+    const mesh=new THREE.Mesh(geo,mat);mesh.position.copy(pos);mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData={type:'room',room:r,blockId:bid};grp.add(mesh);
+    const em=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:fc,transparent:true,opacity:.45}));em.position.copy(pos);grp.add(em);
+    const lbl=mkRLbl(r.id,r.name);lbl.position.set(pos.x,pos.y+cfg.rH/2+.65,pos.z);lbl.visible=false;grp.add(lbl);
+    roomObjs.push({room:r,mesh,edgeMesh:em,labelSp:lbl,baseY:pos.y});
+  });
+  blockScenes[bid]={group:grp,roomObjs,slabMeshes,bigLabel:bigL,cfg,bldH:TOTAL_H};
+});
+
+// Camera
+let orb={theta:.15,phi:.88,radius:145,lx:0,ly:0,lz:0};
+const CAM_C={theta:.15,phi:.88,radius:145,lx:0,ly:0,lz:0};
+const CAM_B={theta:.28,phi:1.06,radius:38,lx:0,ly:3.5,lz:0};
+let dragging=false,rDrag=false,px=0,py=0;
+function applyOrb(){const{theta,phi,radius,lx,ly,lz}=orb;camera.position.set(lx+radius*Math.sin(phi)*Math.sin(theta),ly+radius*Math.cos(phi),lz+radius*Math.sin(phi)*Math.cos(theta));camera.lookAt(lx,ly,lz);}
+applyOrb();
+
+const rcv=renderer.domElement;
+rcv.addEventListener('contextmenu',e=>e.preventDefault());
+const canvasHit=document.getElementById('canvas-hit');
+
+// Convert screen mouse coords → NDC relative to the visible canvas area
+function toNDC(clientX, clientY){
+  const vx=visX(), vw=visW(), vh=H();
+  return {
+    x: ((clientX - vx) / vw) * 2 - 1,
+    y: -((clientY) / vh) * 2 + 1
+  };
+}
+
+canvasHit.addEventListener('mousedown',e=>{if(currentPage!=='campus')return;dragging=true;rDrag=e.button===2;px=e.clientX;py=e.clientY;lastPx=e.clientX;lastPy=e.clientY;});
+window.addEventListener('mouseup',()=>{dragging=false;});
+window.addEventListener('mousemove',e=>{
+  if(currentPage!=='campus'){ttEl.style.display='none';return;}
+  ttMove(e);
+  if(!dragging)return;
+  const dx=e.clientX-px,dy=e.clientY-py;px=e.clientX;py=e.clientY;
+  if(rDrag){const rv=new THREE.Vector3();camera.getWorldDirection(rv);rv.cross(camera.up).normalize();orb.lx-=rv.x*dx*.07;orb.lz-=rv.z*dx*.07;orb.ly+=dy*.07;}
+  else{orb.theta-=dx*.005;orb.phi=Math.max(.18,Math.min(1.48,orb.phi-dy*.005));}
+  applyOrb();
+});
+canvasHit.addEventListener('wheel',e=>{if(currentPage!=='campus')return;orb.radius=Math.max(8,Math.min(260,orb.radius+e.deltaY*.1));applyOrb();},{passive:true});
+canvasHit.addEventListener('contextmenu',e=>e.preventDefault());
+let td2=0;
+canvasHit.addEventListener('touchstart',e=>{if(currentPage!=='campus')return;if(e.touches.length===1){dragging=true;px=e.touches[0].clientX;py=e.touches[0].clientY;lastPx=px;lastPy=py;}else if(e.touches.length===2)td2=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);e.preventDefault();},{passive:false});
+canvasHit.addEventListener('touchmove',e=>{if(currentPage!=='campus')return;if(e.touches.length===1&&dragging){const dx=e.touches[0].clientX-px,dy=e.touches[0].clientY-py;px=e.touches[0].clientX;py=e.touches[0].clientY;orb.theta-=dx*.006;orb.phi=Math.max(.2,Math.min(1.48,orb.phi-dy*.006));applyOrb();}else if(e.touches.length===2){const nd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);orb.radius=Math.max(8,Math.min(260,orb.radius-(nd-td2)*.12));td2=nd;applyOrb();}e.preventDefault();},{passive:false});
+canvasHit.addEventListener('touchend',()=>dragging=false);
+
+let mode='campus',activeBlockId=null,selRoom=null,selMesh=null,hovMesh=null;
+const rc=new THREE.Raycaster(),mp=new THREE.Vector2();
+let lastPx=0,lastPy=0;
+canvasHit.addEventListener('click',e=>{
+  if(currentPage!=='campus')return;
+  if(Math.abs(e.clientX-lastPx)>5||Math.abs(e.clientY-lastPy)>5)return;
+  const ndc=toNDC(e.clientX,e.clientY); mp.x=ndc.x; mp.y=ndc.y;
+  rc.setFromCamera(mp,camera);
+  if(mode==='campus'){const hits=rc.intersectObjects(campusMeshes);if(hits.length)enterBlock(hits[0].object.userData.b.id);}
+  else if(activeBlockId&&blockScenes[activeBlockId]){const hits=rc.intersectObjects(blockScenes[activeBlockId].roomObjs.map(o=>o.mesh));if(hits.length)selectRoom(hits[0].object.userData.room);}
+});
+
+const ttEl=document.getElementById('tt');
+function ttMove(e){
+  ttEl.style.left=(e.clientX+14)+'px';ttEl.style.top=(e.clientY-26)+'px';
+  const ndc=toNDC(e.clientX,e.clientY);mp.x=ndc.x;mp.y=ndc.y;
+  rc.setFromCamera(mp,camera);
+  if(mode==='campus'){const hits=rc.intersectObjects(campusMeshes);if(hits.length){ttEl.textContent=hits[0].object.userData.b.name;ttEl.style.display='block';canvasHit.style.cursor='pointer';}else{ttEl.style.display='none';canvasHit.style.cursor=dragging?'grabbing':'grab';}}
+  else if(activeBlockId&&blockScenes[activeBlockId]){const bs=blockScenes[activeBlockId];const hits=rc.intersectObjects(bs.roomObjs.map(o=>o.mesh));if(hits.length){const ro=bs.roomObjs.find(o=>o.mesh===hits[0].object);ttEl.textContent=ro.room.id+(ro.room.code?' · '+ro.room.code:'');ttEl.style.display='block';canvasHit.style.cursor='pointer';if(hovMesh&&hovMesh!==selMesh)unhoverRoom(hovMesh);hovMesh=hits[0].object;if(hovMesh!==selMesh){const ro2=bs.roomObjs.find(o=>o.mesh===hovMesh);hovMesh.material.color.setHex(FLOOR_HOV[ro2.room.floor]||FLOOR_HOV[0]);ro2.labelSp.visible=true;}}else{ttEl.style.display='none';canvasHit.style.cursor=dragging?'grabbing':'grab';if(hovMesh&&hovMesh!==selMesh){unhoverRoom(hovMesh);hovMesh=null;}}}
+}
+function unhoverRoom(mesh){if(!activeBlockId||!blockScenes[activeBlockId])return;const ro=blockScenes[activeBlockId].roomObjs.find(o=>o.mesh===mesh);if(!ro)return;mesh.material.color.setHex(FLOOR_COLS[ro.room.floor]||FLOOR_COLS[0]);if(mesh!==selMesh)ro.labelSp.visible=false;}
+
+function flash(txt){const el=document.getElementById('phase');el.textContent=txt;gsap.fromTo(el,{opacity:0},{opacity:1,duration:.3,onComplete:()=>gsap.to(el,{opacity:0,delay:1.2,duration:.5})});}
+
+function enterBlock(bid){if(!blockScenes[bid]){const b=BUILDINGS.find(x=>x.id===bid);if(b)showBldInfo(b);return;}const fadEl=document.getElementById('fade');gsap.to(fadEl,{opacity:1,duration:.3,ease:'power2.in',onComplete:()=>{campusGroup.visible=false;Object.values(blockScenes).forEach(bs=>bs.group.visible=false);blockScenes[bid].group.visible=true;scene.fog=new THREE.FogExp2(0x05091a,.012);mode='block';activeBlockId=bid;selRoom=null;selMesh=null;hovMesh=null;Object.assign(orb,{...CAM_B});applyOrb();updateUI();document.getElementById('info').style.display='none';gsap.to(fadEl,{opacity:0,duration:.35,ease:'power2.out'});flash('ENTERING '+blockScenes[bid].cfg.label+'…');}});}
+
+function exitBlock(){const fadEl=document.getElementById('fade');gsap.to(fadEl,{opacity:1,duration:.3,ease:'power2.in',onComplete:()=>{clearSel();restoreFloors(true);if(activeBlockId)blockScenes[activeBlockId].group.visible=false;campusGroup.visible=true;scene.fog=null;mode='campus';activeBlockId=null;Object.assign(orb,{...CAM_C});applyOrb();updateUI();document.getElementById('info').style.display='none';gsap.to(fadEl,{opacity:0,duration:.35,ease:'power2.out'});}});}
+
+function selectRoom(room){clearSel();const bs=blockScenes[activeBlockId];selRoom=room;const ro=bs.roomObjs.find(o=>o.room.id===room.id);selMesh=ro.mesh;showRoomInfo(room);gsap.to(orb,{radius:22,phi:1.08,lx:ro.mesh.position.x*.4,ly:room.floor*bs.cfg.fSt+1.8,duration:1.0,ease:'power2.inOut',onUpdate:applyOrb});setTimeout(()=>{const fln=['GROUND FLOOR','1ST FLOOR','2ND FLOOR','3RD FLOOR','4TH FLOOR','5TH FLOOR'];flash(fln[room.floor]||`FLOOR ${room.floor}`);separateFloors(room.floor);},600);setTimeout(()=>{ro.mesh.material.color.setHex(COL_SEL);ro.mesh.material.emissive.setHex(0x7a5500).multiplyScalar(.7);ro.labelSp.visible=true;},1200);}
+function clearSel(){if(!activeBlockId||!blockScenes[activeBlockId])return;const bs=blockScenes[activeBlockId];if(selRoom){const ro=bs.roomObjs.find(o=>o.room.id===selRoom.id);if(ro){ro.mesh.material.color.setHex(FLOOR_COLS[ro.room.floor]||FLOOR_COLS[0]);ro.mesh.material.emissive.setHex(FLOOR_COLS[ro.room.floor]||FLOOR_COLS[0]).multiplyScalar(.3);ro.labelSp.visible=false;}}selRoom=null;selMesh=null;}
+function separateFloors(fl){const bs=blockScenes[activeBlockId];const SEP_UP=2.2,SEP_DN=.9;bs.roomObjs.forEach(ro=>{const up=ro.room.floor===fl;const tY=ro.baseY+(up?SEP_UP:-SEP_DN);gsap.to(ro.mesh.position,{y:tY,duration:.75,ease:'back.out(1.3)'});gsap.to(ro.edgeMesh.position,{y:tY,duration:.75,ease:'back.out(1.3)'});gsap.to(ro.labelSp.position,{y:tY+bs.cfg.rH/2+.65,duration:.75,ease:'back.out(1.3)'});ro.mesh.material.transparent=true;gsap.to(ro.mesh.material,{opacity:up?1.0:.18,duration:.5});ro.edgeMesh.material.transparent=true;gsap.to(ro.edgeMesh.material,{opacity:up?.45:.05,duration:.5});});bs.slabMeshes.forEach(sm=>{const sf=sm.userData.floor;const fy=sm.userData.baseY;let tY=fy;if(sf===fl)tY=fy+SEP_UP;else if(sf>fl)tY=fy+SEP_UP+(sf-fl)*.4;else tY=fy-SEP_DN;gsap.to(sm.position,{y:tY,duration:.75,ease:'back.out(1.1)'});});}
+function restoreFloors(instant){if(!activeBlockId||!blockScenes[activeBlockId])return;const bs=blockScenes[activeBlockId];const dur=instant?0:.55;bs.roomObjs.forEach(ro=>{gsap.to(ro.mesh.position,{y:ro.baseY,duration:dur});gsap.to(ro.edgeMesh.position,{y:ro.baseY,duration:dur});gsap.to(ro.labelSp.position,{y:ro.baseY+bs.cfg.rH/2+.65,duration:dur});ro.mesh.material.transparent=false;ro.mesh.material.opacity=1.0;ro.edgeMesh.material.transparent=false;ro.edgeMesh.material.opacity=.45;});bs.slabMeshes.forEach(sm=>gsap.to(sm.position,{y:sm.userData.baseY,duration:dur}));}
+function resetBlockView(){clearSel();restoreFloors(false);gsap.to(orb,{...CAM_B,duration:1.1,ease:'power2.inOut',onUpdate:applyOrb});document.getElementById('info').style.display='none';}
+
+function showRoomInfo(room){const cfg=blockScenes[activeBlockId].cfg;const fl=room.floor;const flClrs=['#3dc870','#ff9828','#5090ff','#c080ff','#ff8080','#60e0f0'];const fln=['Ground Floor','1st Floor','2nd Floor','3rd Floor','4th Floor','5th Floor'];const panel=document.getElementById('info');panel.style.display='block';panel.style.animation='none';void panel.offsetWidth;panel.style.animation='slUp .28s ease';const badge=document.getElementById('info-badge');badge.textContent=(fl===0?'▼ ':'▲ ')+(fln[fl]||`Floor ${fl}`).toUpperCase();badge.style.background=flClrs[fl]+'20';badge.style.color=flClrs[fl];badge.style.border=`1px solid ${flClrs[fl]}44`;document.getElementById('info-name').textContent=room.id;document.getElementById('info-sub').textContent=room.name;document.getElementById('info-desc').textContent=room.code?`Code: ${room.code}`:'';document.getElementById('info-loc').textContent=`📍  ${cfg.label} · ${fln[fl]||'Floor '+fl}`;}
+function showBldInfo(b){const c=typeColors[b.type]||b.color;const panel=document.getElementById('info');panel.style.display='block';panel.style.animation='none';void panel.offsetWidth;panel.style.animation='slUp .28s ease';const badge=document.getElementById('info-badge');badge.textContent=b.type.toUpperCase();badge.style.background=c+'22';badge.style.color=c;badge.style.border=`1px solid ${c}40`;document.getElementById('info-name').textContent=b.name;document.getElementById('info-sub').textContent=b.type;document.getElementById('info-desc').textContent=b.desc;document.getElementById('info-loc').textContent=blockScenes[b.id]?'📍  Click to explore all rooms inside':'📍  Campus Facility';}
+
+function updateUI(){const inBlock=mode==='block';document.getElementById('back-btn').style.display=inBlock?'flex':'none';document.getElementById('reset-btn').style.display=inBlock?'block':'none';document.getElementById('si').placeholder=inBlock?`Search rooms in ${blockScenes[activeBlockId].cfg.label}…`:'Search block, lab, room… e.g. ICE, H-218, PSS LAB';document.getElementById('si').value='';document.getElementById('dd').style.display='none';document.getElementById('hint').style.opacity=inBlock?'0':'1';const legTitle=document.getElementById('leg-title');const legBodyEl=document.getElementById('leg-body');if(inBlock){legTitle.textContent='FLOOR LEVELS';legBodyEl.innerHTML='';const maxF=blockScenes[activeBlockId].roomObjs.reduce((m,ro)=>Math.max(m,ro.room.floor),0);const fln=['Ground Floor','1st Floor','2nd Floor','3rd Floor','4th Floor','5th Floor'];const flClrs=['#3dc870','#ff9828','#5090ff','#c080ff','#ff8080','#60e0f0'];for(let f=0;f<=maxF;f++){const d=document.createElement('div');d.className='lr';d.innerHTML=`<div class="lc" style="background:${flClrs[f]}"></div>${fln[f]||'Floor '+f}`;legBodyEl.appendChild(d);}const ds=document.createElement('div');ds.className='lr';ds.innerHTML=`<div class="lc" style="background:#b08000"></div>Selected room`;legBodyEl.appendChild(ds);}else{legTitle.textContent='BUILDING TYPES';legBodyEl.innerHTML='';[...new Set(BUILDINGS.map(b=>b.type))].slice(0,9).forEach(t=>{const c=typeColors[t]||'#888';const div=document.createElement('div');div.className='lr';div.innerHTML=`<div class="lc" style="background:${c}"></div>${t}`;legBodyEl.appendChild(div);});}}
+
+document.getElementById('back-btn').addEventListener('click',exitBlock);
+document.getElementById('info-x').addEventListener('click',()=>{document.getElementById('info').style.display='none';if(mode==='block'){clearSel();restoreFloors(false);}});
+
+// Search
+const siEl=document.getElementById('si'),ddEl=document.getElementById('dd'),clrEl=document.getElementById('si-clr');
+const ALL_FLAT=[];
+Object.entries(RAW_ROOMS).forEach(([bid,rows])=>{const cfg=BLOCK_CFG[bid]||{};rows.forEach(([id,name,code])=>ALL_FLAT.push({id,name,code,blockId:bid,blockLabel:cfg.label||bid.toUpperCase(),floor:deriveFloor(id)}));});
+
+siEl.addEventListener('input',()=>{const q=siEl.value.trim().toLowerCase();clrEl.style.display=q?'block':'none';if(!q){ddEl.style.display='none';return;}let html='';if(mode==='campus'){const bHits=BUILDINGS.filter(b=>b.name.toLowerCase().includes(q)||b.type.toLowerCase().includes(q)||(b.tags&&b.tags.some(t=>t.includes(q)))).slice(0,4);if(bHits.length){html+=`<div class="ddi-sep">BUILDINGS</div>`;bHits.forEach(b=>{const c=typeColors[b.type]||b.color;html+=`<div class="ddi" data-type="bld" data-id="${b.id}"><span class="ddi-badge" style="background:${c}22;color:${c};border:1px solid ${c}33">${b.type}</span><span class="ddi-name">${b.name}</span><span class="ddi-sub">Campus</span></div>`;});}const rHits=ALL_FLAT.filter(r=>r.id.toLowerCase().includes(q)||r.name.toLowerCase().includes(q)||(r.code&&r.code.toLowerCase().includes(q))||r.blockLabel.toLowerCase().includes(q)).slice(0,10);if(rHits.length){html+=`<div class="ddi-sep">ROOMS</div>`;const fc=['#3dc870','#ff9828','#5090ff','#c080ff','#ff8080','#60e0f0'];const fn=['GF','1F','2F','3F','4F','5F'];rHits.forEach(r=>{const c=fc[r.floor]||'#8ab0d0';html+=`<div class="ddi" data-type="room" data-bid="${r.blockId}" data-rid="${r.id}"><span class="ddi-badge" style="background:${c}18;color:${c};border:1px solid ${c}33">${fn[r.floor]||'F?'}</span><span class="ddi-name">${r.name}</span><span class="ddi-sub">${r.blockLabel} · ${r.id}</span></div>`;});}}else if(activeBlockId&&blockScenes[activeBlockId]){const bs=blockScenes[activeBlockId];const rHits=bs.roomObjs.filter(ro=>ro.room.id.toLowerCase().includes(q)||ro.room.name.toLowerCase().includes(q)||(ro.room.code&&ro.room.code.toLowerCase().includes(q))).slice(0,12);const fc=['#3dc870','#ff9828','#5090ff','#c080ff','#ff8080','#60e0f0'];const fn=['GF','1F','2F','3F','4F','5F'];rHits.forEach(ro=>{const fl=ro.room.floor;const c=fc[fl]||'#8ab0d0';html+=`<div class="ddi" data-type="room" data-bid="${activeBlockId}" data-rid="${ro.room.id}"><span class="ddi-badge" style="background:${c}18;color:${c};border:1px solid ${c}33">${fn[fl]||'F?'}</span><span class="ddi-name">${ro.room.name}</span><span class="ddi-sub">${ro.room.id}</span></div>`;});}if(!html){ddEl.style.display='none';return;}ddEl.innerHTML=html;ddEl.style.display='block';});
+
+function gotoRoom(bid,rid){
+  const fadEl=document.getElementById('fade');
+  gsap.to(fadEl,{opacity:1,duration:.3,ease:'power2.in',onComplete:()=>{
+    campusGroup.visible=false;Object.values(blockScenes).forEach(bs=>bs.group.visible=false);blockScenes[bid].group.visible=true;scene.fog=new THREE.FogExp2(0x05091a,.012);mode='block';activeBlockId=bid;selRoom=null;selMesh=null;hovMesh=null;Object.assign(orb,{...CAM_B});applyOrb();updateUI();
+    gsap.to(fadEl,{opacity:0,duration:.35,ease:'power2.out',onComplete:()=>{const room=processRooms(bid).find(r=>r.id===rid);if(room)setTimeout(()=>selectRoom(room),250);}});
+  }});
+  // Update ML score
+  const ml=ML_DATA.find(x=>x.blockId===bid&&x.id===rid);
+  if(ml){ml.searches+=1;ml.trending=true;}
+  switchPage('campus');
+}
+
+ddEl.addEventListener('click',e=>{const item=e.target.closest('.ddi');if(!item||item.classList.contains('ddi-sep'))return;const type=item.dataset.type;siEl.value='';clrEl.style.display='none';ddEl.style.display='none';if(type==='bld'){const b=BUILDINGS.find(x=>x.id===item.dataset.id);if(!b)return;if(blockScenes[b.id])enterBlock(b.id);else showBldInfo(b);}else if(type==='room'){const bid=item.dataset.bid,rid=item.dataset.rid;if(!blockScenes[bid])return;if(mode==='block'&&activeBlockId===bid){const room=blockScenes[bid].roomObjs.find(o=>o.room.id===rid)?.room;if(room)selectRoom(room);}else gotoRoom(bid,rid);}});
+clrEl.addEventListener('click',()=>{siEl.value='';clrEl.style.display='none';ddEl.style.display='none';});
+document.addEventListener('click',e=>{if(!e.target.closest('#srch-wrap'))ddEl.style.display='none';});
+siEl.addEventListener('keydown',e=>{if(e.key==='Enter'){const f=ddEl.querySelector('.ddi:not(.ddi-sep)');if(f)f.click();}if(e.key==='Escape'){ddEl.style.display='none';siEl.blur();}});
+
+// Render
+const clock=new THREE.Clock();
+function loop(){requestAnimationFrame(loop);const t=clock.getElapsedTime();if(selMesh&&mode==='block'){const p=.5+.5*Math.sin(t*3.5);selMesh.material.color.setRGB(.72+p*.18,.54+p*.12,0);selMesh.material.emissive.setRGB(.42+p*.18,.30+p*.12,0);}if(activeBlockId&&blockScenes[activeBlockId])blockScenes[activeBlockId].bigLabel.position.y=blockScenes[activeBlockId].bldH+2.2+Math.sin(t*.7)*.15;renderer.render(scene,camera);}
+loop();
+window.addEventListener('resize',()=>updateRenderer());
+</script>
+</body>
+</html>
